@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEURAL TERMINAL v4.7.2 • SECURE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+        
+        :root {
+            --neon-green: #00ff9f;
+            --neon-cyan: #00e5ff;
+        }
+        
+        body {
+            font-family: 'JetBrains Mono', 'ui-monospace', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+        }
+        
+        .font-display {
+            font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+            font-weight: 600;
+            letter-spacing: -0.025em;
+        }
+
+        #matrix-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -10;
+            opacity: 0.18;
+            transition: opacity 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        #terminal-window {
+            box-shadow: 
+                0 0 0 1px rgba(16, 185, 129, 0.15),
+                0 25px 50px -12px rgb(0 0 0 / 0.5),
+                0 0 40px -15px rgb(16 185 129 / 0.12);
+            transition: box-shadow 0.2s ease, filter 0.1s ease;
+        }
+
+        #terminal-window.glitching {
+            animation: glitch-flicker 0.25s steps(2, end) 2;
+            filter: contrast(1.15) saturate(1.3) hue-rotate(2deg);
+        }
+
+        @keyframes glitch-flicker {
+            0% { transform: translate(0); }
+            20% { transform: translate(-1.5px, 1px); }
+            40% { transform: translate(1.5px, -1px); }
+            60% { transform: translate(-1px, 1.5px); }
+            80% { transform: translate(1px, -1px); }
+            100% { transform: translate(0); }
+        }
+
+        #terminal-output {
+            scrollbar-width: thin;
+            scrollbar-color: #16653433 #050505;
+        }
+        
+        #terminal-output::-webkit-scrollbar {
+            width: 5px;
+        }
+        
+        #terminal-output::-webkit-scrollbar-thumb {
+            background-color: #16653455;
+            border-radius: 20px;
+        }
+
+        .terminal-line {
+            font-feature-settings: "tnum";
+            line-height: 1.65;
+        }
+
+        .neon-text {
+            text-shadow: 
+                0 0 4px rgb(16 185 129 / 0.5),
+                0 0 10px rgb(16 185 129 / 0.25);
+        }
+
+        .section-header {
+            font-family: 'Space Grotesk', system-ui, sans-serif;
+            letter-spacing: -0.03em;
+        }
+
+        .scanlines {
+            position: fixed;
+            inset: 0;
+            background-image: 
+                repeating-linear-gradient(
+                    to bottom,
+                    transparent 0px,
+                    transparent 2.8px,
+                    rgba(16, 185, 129, 0.028) 2.8px,
+                    rgba(16, 185, 129, 0.028) 3.8px
+                );
+            pointer-events: none;
+            z-index: 40;
+            mix-blend-mode: screen;
+        }
+
+        .vignette {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(
+                circle at center,
+                transparent 35%,
+                rgba(0, 0, 0, 0.72) 82%
+            );
+            pointer-events: none;
+            z-index: 35;
+        }
+
+        .cyber-grid {
+            background-image: 
+                linear-gradient(rgba(16,185,129,0.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(16,185,129,0.035) 1px, transparent 1px);
+            background-size: 38px 38px;
+            pointer-events: none;
+        }
+
+        .matrix-char {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .prompt-text {
+            font-feature-settings: "tnum";
+        }
+
+        .terminal-glow {
+            box-shadow: 0 0 15px -3px rgb(16 185 129 / 0.15);
+        }
+    </style>
+</head>
+<body class="bg-[#050505] text-zinc-200 overflow-hidden">
+    <!-- Matrix Rain Canvas -->
+    <canvas id="matrix-canvas"></canvas>
+    
+    <!-- Vignette & Scanlines -->
+    <div class="vignette"></div>
+    <div class="scanlines"></div>
+
+    <!-- Top System Bar -->
+    <div class="h-8 bg-black border-b border-emerald-900/30 flex items-center justify-between px-5 text-[10px] font-mono tracking-[1.75px] z-50 relative">
+        <div class="flex items-center gap-x-5 text-emerald-400/80">
+            <div class="flex items-center gap-x-2">
+                <div class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></div>
+                <span class="font-semibold">NEURAL-OS</span>
+                <span class="text-emerald-400/50">v4.7.2</span>
+            </div>
+            <div class="hidden md:block text-emerald-400/40">|</div>
+            <div class="hidden md:flex items-center gap-x-1.5 text-emerald-400/60">
+                <i class="fa-solid fa-satellite text-[9px]"></i>
+                <span>QUANTUM UPLINK</span>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-x-6 text-emerald-400/70">
+            <div class="flex items-center gap-x-2">
+                <span id="connection-status" class="font-medium">SECURE • STABLE</span>
+            </div>
+            <div class="flex items-center gap-x-1.5">
+                <span id="sys-time" class="font-mono tabular-nums"></span>
+            </div>
+            <div class="hidden sm:flex items-center gap-x-px">
+                <div class="w-3 h-[1px] bg-emerald-400/60"></div>
+                <div class="w-3 h-[1px] bg-emerald-400/90"></div>
+                <div class="w-3 h-[1px] bg-emerald-400"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="min-h-[calc(100vh-32px)] flex items-center justify-center p-4 md:p-8 relative z-10">
+        <div id="terminal-window" 
+             class="w-full max-w-[1080px] bg-[#0a0a0f] border border-emerald-900/40 rounded-2xl overflow-hidden flex flex-col h-[640px] md:h-[680px] terminal-glow">
+            
+            <!-- Terminal Header -->
+            <div class="h-[46px] bg-zinc-950 border-b border-emerald-900/30 flex items-center justify-between px-5 flex-shrink-0">
+                <div class="flex items-center gap-x-3">
+                    <!-- Traffic lights / status -->
+                    <div class="flex items-center gap-x-[7px]">
+                        <div class="w-3 h-3 rounded-full bg-red-500/80 ring-1 ring-red-500/30"></div>
+                        <div class="w-3 h-3 rounded-full bg-amber-400/80 ring-1 ring-amber-400/30"></div>
+                        <div class="w-3 h-3 rounded-full bg-emerald-400 ring-1 ring-emerald-400/40"></div>
+                    </div>
+                    
+                    <div class="ml-2 flex items-center gap-x-2">
+                        <span class="font-semibold tracking-[-0.015em] text-emerald-300 section-header">NEURAL TERMINAL</span>
+                        <span class="px-2 py-px text-[9px] font-mono bg-emerald-950 text-emerald-400/70 rounded border border-emerald-900/50">SESSION #47291</span>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-x-4 text-xs">
+                    <div class="hidden md:flex items-center gap-x-1.5 text-emerald-400/60">
+                        <i class="fa-solid fa-shield-halved text-emerald-400/70"></i>
+                        <span class="font-medium tracking-wider text-[10px]">OMEGA-7 CLEARANCE</span>
+                    </div>
+                    <div class="text-emerald-400/40 text-xs font-mono">root@neural-net</div>
+                </div>
+            </div>
+
+            <!-- Terminal Output -->
+            <div id="terminal-output" 
+                 class="flex-1 p-6 overflow-y-auto text-[13.2px] leading-[1.68] font-medium bg-[#050505] text-emerald-200/90 custom-scroll">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Command Input -->
+            <div class="border-t border-emerald-900/40 bg-zinc-950/70 px-5 py-[13px] flex items-center gap-x-2 flex-shrink-0">
+                <div class="flex items-center gap-x-[3px] text-sm font-medium flex-shrink-0 prompt-text">
+                    <span class="text-emerald-400">root@neural-net</span>
+                    <span class="text-zinc-400">:</span>
+                    <span class="text-cyan-400">~</span>
+                    <span class="text-zinc-400">$</span>
+                </div>
+                <input id="command-input" 
+                       type="text" 
+                       class="flex-1 bg-transparent border-0 outline-none text-emerald-300 placeholder:text-zinc-500/60 font-medium text-[13.5px] tracking-[-0.1px]"
+                       placeholder="Enter command or type 'help'..."
+                       spellcheck="false"
+                       autocomplete="off">
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom hint -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 text-center z-50">
+        <div class="inline-flex items-center gap-x-2 px-4 py-1 rounded-full bg-black/60 border border-emerald-900/30 text-[9.5px] text-emerald-400/60 font-mono tracking-[1.5px]">
+            <span>↑↓ HISTORY</span> 
+            <span class="text-emerald-400/30">•</span> 
+            <span>ESC TO CLEAR FOCUS</span>
+        </div>
+    </div>
+
+    <script>
+        // Tailwind script configuration
+        function initTailwind() {
+            document.documentElement.style.setProperty('--accent', '#00ff9f');
+            
+            // Optional: extend config if needed
+            if (typeof tailwind !== 'undefined') {
+                tailwind.config = {
+                    theme: {
+                        extend: {
+                            fontFamily: {
+                                'mono': ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                            }
+                        }
+                    }
+                };
+            }
+        }
+
+        // ==================== MATRIX RAIN ====================
+        let matrixCanvas, ctx;
+        let width, height, columns;
+        let drops = [], speeds = [];
+        let fontSize = 15;
+        let trailAlpha = 0.055;
+        let matrixAnimationFrame = null;
+
+        const matrixChars = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンン0123456789ABCDEF!@#$%&*+-=[]{}|;:,.<>?/~`^";
+
+        function resizeMatrix() {
+            if (!matrixCanvas) return;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            matrixCanvas.width = width;
+            matrixCanvas.height = height;
+
+            columns = Math.floor(width / fontSize) + 2;
+            drops = [];
+            speeds = [];
+
+            for (let i = 0; i < columns; i++) {
+                drops[i] = Math.random() * -height * 0.8;
+                speeds[i] = 0.65 + Math.random() * 1.95;
+            }
+        }
+
+        function drawMatrix() {
+            if (!ctx || !matrixCanvas) return;
+
+            // Trail / fade effect
+            ctx.fillStyle = `rgba(5, 5, 8, ${trailAlpha})`;
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.fillStyle = '#00ff9f';
+            ctx.font = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+            ctx.textBaseline = 'top';
+
+            for (let i = 0; i < drops.length; i++) {
+                const x = i * fontSize;
+                const y = drops[i];
+                const charIndex = Math.floor(Math.random() * matrixChars.length);
+                const char = matrixChars[charIndex];
+
+                ctx.fillText(char, x, y);
+
+                drops[i] += speeds[i];
+
+                // Reset drop
+                if (drops[i] > height + 30) {
+                    drops[i] = -Math.random() * 160 - 20;
+                    
+                    // Occasionally randomize speed for organic feel
+                    if (Math.random() > 0.82) {
+                        speeds[i] = 0.65 + Math.random() * 1.95;
+                    }
+                }
+            }
+
+            matrixAnimationFrame = requestAnimationFrame(drawMatrix);
+        }
+
+        function startMatrixRain() {
+            matrixCanvas = document.getElementById('matrix-canvas');
+            ctx = matrixCanvas.getContext('2d', { alpha: true });
+
+            resizeMatrix();
+            drawMatrix();
+
+            window.addEventListener('resize', () => {
+                resizeMatrix();
+            });
+
+            // Initial subtle opacity
+            setTimeout(() => {
+                if (matrixCanvas) matrixCanvas.style.opacity = '0.18';
+            }, 800);
+        }
+
+        function setMatrixIntensity(level) {
+            if (!matrixCanvas) return;
+
+            const canvasEl = matrixCanvas;
+            canvasEl.style.transition = 'opacity 380ms cubic-bezier(0.23,1,0.32,1)';
+
+            if (level === 'off') {
+                canvasEl.style.opacity = '0';
+                return;
+            }
+
+            let newOpacity = 0.18;
+            let newTrail = 0.055;
+
+            switch (level) {
+                case 'low':
+                    newOpacity = 0.11;
+                    newTrail = 0.032;
+                    break;
+                case 'med':
+                    newOpacity = 0.19;
+                    newTrail = 0.055;
+                    break;
+                case 'high':
+                    newOpacity = 0.36;
+                    newTrail = 0.095;
+                    break;
+            }
+
+            canvasEl.style.opacity = newOpacity;
+            trailAlpha = newTrail;
+        }
+
+        // ==================== TERMINAL LOGIC ====================
+        let outputEl;
+        let inputEl;
+        let commandHistory = [];
+        let historyIndex = -1;
+        let randomLogTimer = null;
+
+        function escapeHtml(unsafe) {
+            return unsafe
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function addOutputLine(html, type = 'default') {
+            if (!outputEl) return;
+
+            const line = document.createElement('div');
+            line.className = `terminal-line py-[1.5px] ${type === 'sys' ? 'text-emerald-300/60 text-xs tracking-wide' : ''} ${type === 'echo' ? 'opacity-75' : ''}`;
+
+            if (type === 'help') {
+                line.className += ' text-emerald-200/90';
+            }
+
+            line.innerHTML = html;
+            outputEl.appendChild(line);
+
+            // Auto scroll to bottom
+            outputEl.scrollTop = outputEl.scrollHeight + 40;
+
+            // Performance: limit max lines
+            while (outputEl.children.length > 160) {
+                outputEl.removeChild(outputEl.firstChild);
+            }
+        }
+
+        function appendLines(lines, type = 'default') {
+            lines.forEach(line => {
+                addOutputLine(line, type);
+            });
+        }
+
+        function playSequence(sequence) {
+            let i = 0;
+            
+            function nextStep() {
+                if (i >= sequence.length) return;
+                
+                const step = sequence[i];
+                i++;
+                
+                setTimeout(() => {
+                    addOutputLine(step.text);
+                    nextStep();
+                }, step.delay || 280);
+            }
+            
+            nextStep();
+        }
+
+        function addSystemLog(message) {
+            addOutputLine(`<span class="text-emerald-400/50 font-mono text-[10px]">[SYS]</span> <span class="text-emerald-300/70">${message}</span>`, 'sys');
+        }
+
+        function startRandomSystemLogs() {
+            if (randomLogTimer) clearInterval(randomLogTimer);
+
+            const messages = [
+                "Passive neural scan complete. Threat level nominal.",
+                "Quantum entropy pool replenished successfully.",
+                "Satellite mesh heartbeat received from cluster Delta-9.",
+                "Background decryption task #8821 finalized.",
+                "Anomaly rate in neural traffic: 0.0018%.",
+                "Auto-patching microservice executed without incident.",
+                "Firewall rule sync with edge nodes completed.",
+                "New entropy seed rotated into active cipher suite."
+            ];
+
+            randomLogTimer = setInterval(() => {
+                const msg = messages[Math.floor(Math.random() * messages.length)];
+                addSystemLog(msg);
+            }, 10500);
+        }
+
+        function stopRandomSystemLogs() {
+            if (randomLogTimer) {
+                clearInterval(randomLogTimer);
+                randomLogTimer = null;
+            }
+        }
+
+        // ==================== COMMAND HANDLERS ====================
+        function executeCommand(rawCommand) {
+            const command = rawCommand.trim();
+            if (!command) return;
+
+            // Echo command
+            addOutputLine(
+                `<span class="text-emerald-400">root@neural-net</span><span class="text-zinc-400">:</span><span class="text-cyan-400">~</span><span class="text-zinc-400">$</span> <span class="text-white">${escapeHtml(command)}</span>`,
+                'echo'
+            );
+
+            const parts = command.split(/\s+/);
+            const cmd = parts[0].toLowerCase();
+            const args = parts.slice(1);
+            const argString = args.join(' ');
+
+            // Add to history
+            if (!commandHistory.includes(command)) {
+                commandHistory.push(command);
+                if (commandHistory.length > 35) commandHistory.shift();
+            }
+            historyIndex = commandHistory.length;
+
+            // Command router
+            if (cmd === 'help') {
+                const helpLines = [
+                    '<span class="text-emerald-400 font-semibold tracking-wider section-header">AVAILABLE DIRECTIVES</span>',
+                    '<span class="text-emerald-900/60">────────────────────────────────────────────────</span>',
+                    '  <span class="text-cyan-400">help</span>              Display this command reference',
+                    '  <span class="text-cyan-400">ls</span>                List simulated filesystem',
+                    '  <span class="text-cyan-400">whoami</span>            Show current operator profile',
+                    '  <span class="text-cyan-400">status</span>            Display system telemetry &amp; metrics',
+                    '  <span class="text-cyan-400">scan</span>              Run network reconnaissance sweep',
+                    '  <span class="text-cyan-400">hack [target]</span>     Initiate breach sequence on target',
+                    '  <span class="text-cyan-400">deploy [payload]</span>  Deploy specified payload package',
+                    '  <span class="text-cyan-400">matrix [level]</span>    Set Matrix rain intensity (off / low / med / high)',
+                    '  <span class="text-cyan-400">neural-link</span>       Establish direct neural interface',
+                    '  <span class="text-cyan-400">clear</span>             Clear terminal output buffer',
+                    '',
+                    '  <span class="text-fuchsia-400">wake up neo</span>     <span class="text-fuchsia-400/70">[CLASSIFIED]</span>',
+                    '',
+                    '<span class="text-[10px] text-zinc-400">Use ↑ / ↓ arrows to cycle command history</span>'
+                ];
+                appendLines(helpLines, 'help');
+
+            } else if (cmd === 'clear') {
+                outputEl.innerHTML = '';
+                setTimeout(() => {
+                    addOutputLine('<span class="italic text-emerald-300/40 text-xs">Terminal buffer purged. Ready for new directives.</span>');
+                }, 140);
+
+            } else if (cmd === 'ls' || cmd === 'dir') {
+                const lsLines = [
+                    '<span class="text-emerald-300/70">total 847</span>',
+                    '<span class="text-emerald-400/80">drwxr-xr-x</span>   4 root    neural    4096  May 26 22:03  <span class="text-white">.</span>',
+                    '<span class="text-emerald-400/80">drwxr-xr-x</span>   8 root    neural    4096  May 24 14:11  <span class="text-white">..</span>',
+                    '<span class="text-emerald-400/80">-rw-r--r--</span>   1 root    neural    1842  May 26 21:58  <span class="text-amber-300">access.log</span>',
+                    '<span class="text-emerald-400/80">-rwxr-xr-x</span>   1 root    neural   12488  May 25 09:12  <span class="text-white">neural-payload.bin</span>',
+                    '<span class="text-emerald-400/80">drwxr-xr-x</span>   3 root    neural    4096  May 26 19:44  <span class="text-sky-300">payloads/</span>',
+                    '<span class="text-emerald-400/80">-r--------</span>   1 root    neural     256  May 20 03:11  <span class="text-rose-300">quantum.key</span>',
+                    '<span class="text-emerald-400/80">-rw-r--r--</span>   1 root    neural    7312  May 23 16:29  <span class="text-amber-300">trace.log</span>',
+                    '<span class="text-emerald-400/80">drwxr-xr-x</span>   2 root    neural    4096  May 21 11:07  <span class="text-sky-300">sys/</span>'
+                ];
+                appendLines(lsLines);
+
+            } else if (cmd === 'whoami') {
+                const whoamiLines = [
+                    '<span class="text-emerald-400 font-semibold">OPERATOR PROFILE</span>',
+                    '<span class="text-emerald-900/60">────────────────────────────</span>',
+                    '<span class="text-white">root</span>',
+                    'UID: 0 &nbsp;&nbsp;&nbsp; GID: 0',
+                    'Role: <span class="text-cyan-400">System Architect • Neural Interface Operator</span>',
+                    'Clearance: <span class="text-fuchsia-400">OMEGA-7</span>',
+                    'Last login: 2026-05-26 21:47 from 10.47.82.19',
+                    'Session duration: 1h 14m'
+                ];
+                appendLines(whoamiLines);
+
+            } else if (cmd === 'status') {
+                const statusLines = [
+                    '<span class="text-emerald-400 font-semibold section-header">SYSTEM TELEMETRY</span>',
+                    '<span class="text-emerald-900/60">────────────────────────────────</span>',
+                    'CPU:     <span class="font-mono">61.4%</span>  <span class="text-emerald-300">████████████░░░░</span>  (quantum cores active)',
+                    'MEMORY:  <span class="font-mono">12.8 / 64.0</span> TB   <span class="text-emerald-300">█████░░░░░░░░░░░░</span>',
+                    'NET:     <span class="font-mono">847.3 Pbps</span> uplink &nbsp;&nbsp; <span class="text-emerald-400">STABLE</span>',
+                    'THREAT:  <span class="text-emerald-400">LOW</span> &nbsp;&nbsp; (0 active intrusions)',
+                    'QUANTUM: <span class="font-mono">99.2%</span> coherence',
+                    'LATENCY: <span class="font-mono">11.8ms</span> to core mesh',
+                    '',
+                    '<span class="text-xs text-emerald-300/60">All subsystems nominal. No anomalies detected.</span>'
+                ];
+                appendLines(statusLines);
+
+            } else if (cmd === 'scan') {
+                addOutputLine('<span class="text-cyan-400">▶ Initializing passive reconnaissance sweep...</span>');
+                
+                setTimeout(() => {
+                    addOutputLine('Scanning subnet clusters... <span class="text-emerald-300">214 nodes discovered</span>');
+                }, 380);
+
+                setTimeout(() => {
+                    addOutputLine('3 nodes flagged for deeper inspection.');
+                    addOutputLine('<span class="text-emerald-400">Node 47B:</span> SECURE — Last handshake 4m ago');
+                    addOutputLine('<span class="text-amber-400">Node 12X:</span> ANOMALY — Unusual packet signature');
+                }, 920);
+
+                setTimeout(() => {
+                    addOutputLine('<span class="text-emerald-300">Sweep complete.</span> Report saved to /var/log/scan-47291.log');
+                }, 1450);
+
+            } else if (cmd === 'hack') {
+                const target = argString || 'mainframe';
+                addOutputLine(`<span class="text-fuchsia-400">▶ INITIATING BREACH PROTOCOL — TARGET: ${escapeHtml(target.toUpperCase())}</span>`);
+
+                const hackSeq = [
+                    { text: `Establishing encrypted tunnel to ${escapeHtml(target)}...`, delay: 260 },
+                    { text: 'Deploying polymorphic payload carrier...', delay: 380 },
+                    { text: 'Bypassing layer-3 neural firewall...', delay: 420 },
+                    { text: 'Injecting privilege escalation vector...', delay: 310 },
+                    { text: 'Decrypting session tokens...', delay: 480 },
+                    { text: '<span class="text-emerald-400 font-semibold">ACCESS GRANTED</span> — Secure data channel established.', delay: 220 },
+                    { text: '<span class="text-rose-300 text-xs">⚠ Trace countermeasures detected. Maintain stealth protocol.</span>', delay: 180 }
+                ];
+                playSequence(hackSeq);
+
+            } else if (cmd === 'deploy') {
+                const payload = argString || 'ghost-payload';
+                addOutputLine(`<span class="text-cyan-400">▶ DEPLOYING PAYLOAD: ${escapeHtml(payload)}</span>`);
+                
+                setTimeout(() => {
+                    addOutputLine('Payload signature verified. Uploading to edge nodes...');
+                }, 260);
+                
+                setTimeout(() => {
+                    addOutputLine('<span class="text-emerald-400">Deployment successful.</span> 47 nodes updated. Awaiting remote activation signal.');
+                }, 820);
+
+            } else if (cmd === 'matrix') {
+                let level = (argString || 'med').toLowerCase();
+                const valid = ['off', 'low', 'med', 'high'];
+                
+                if (!valid.includes(level)) level = 'med';
+                
+                setMatrixIntensity(level);
+                addOutputLine(`Matrix rain intensity calibrated to <span class="text-emerald-400 font-semibold">${level}</span>`);
+
+            } else if (cmd === 'neural-link' || cmd === 'connect') {
+                addOutputLine('<span class="text-cyan-400">▶ Establishing direct neural uplink...</span>');
+                
+                setTimeout(() => {
+                    addOutputLine('Synaptic bridge formed. Signal integrity: <span class="text-emerald-400">94.7%</span>');
+                    addOutputLine('<span class="text-emerald-300">You are now interfaced with the stream.</span>');
+                    
+                    // temporarily boost matrix
+                    const prevOpacity = matrixCanvas ? matrixCanvas.style.opacity : '0.18';
+                    if (matrixCanvas) matrixCanvas.style.opacity = '0.32';
+                    
+                    setTimeout(() => {
+                        if (matrixCanvas) matrixCanvas.style.opacity = prevOpacity || '0.18';
+                    }, 1600);
+                }, 480);
+
+            } else if (cmd === 'wake' && args[0] === 'up' && args[1] === 'neo') {
+                // Easter egg
+                addOutputLine('<span class="text-fuchsia-400 text-lg font-semibold tracking-wider">Wake up, Neo...</span>');
+                addOutputLine('<span class="text-emerald-300/80">The Matrix has you.</span>');
+                addOutputLine('<span class="text-xs text-zinc-400">Follow the white rabbit.</span>');
+                
+                // Trigger visual glitch
+                glitchTerminal();
+
+            } else if (cmd === 'version' || cmd === 'about') {
+                appendLines([
+                    '<span class="text-emerald-400 font-semibold">NEURAL TERMINAL v4.7.2</span>',
+                    'Build: 2026.05.26 • Build ID: NT-47291-Q',
+                    'Engine: Quantum-Resistant • Matrix Protocol v3',
+                    'Author: Akhil • Crafted for cinematic immersion'
+                ]);
+
+            } else if (cmd === 'glitch') {
+                addOutputLine('<span class="text-rose-300">Forcing visual desync...</span>');
+                glitchTerminal();
+
+            } else {
+                addOutputLine(`<span class="text-rose-300">Command not recognized:</span> <span class="text-white">${escapeHtml(cmd)}</span>`);
+                addOutputLine('<span class="text-xs text-zinc-400">Type <span class="text-emerald-400">help</span> to see available directives.</span>');
+            }
+        }
+
+        function glitchTerminal() {
+            const term = document.getElementById('terminal-window');
+            if (!term) return;
+
+            term.classList.add('glitching');
+            
+            setTimeout(() => {
+                term.classList.remove('glitching');
+            }, 520);
+        }
+
+        function initTerminal() {
+            outputEl = document.getElementById('terminal-output');
+            inputEl = document.getElementById('command-input');
+
+            if (!outputEl || !inputEl) return;
+
+            // Boot sequence
+            outputEl.innerHTML = '';
+
+            const bootSequenceData = [
+                { t: '<span class="text-emerald-400">[BOOT]</span> Initializing NEURAL-OS kernel <span class="text-emerald-300">v4.7.2</span>...', d: 70 },
+                { t: 'Loading quantum-resistant cryptography modules...', d: 130 },
+                { t: 'Synchronizing with global satellite mesh network...', d: 150 },
+                { t: 'Activating Matrix digital rain overlay...', d: 110 },
+                { t: '<span class="text-cyan-400">Secure uplink to core mainframe established.</span>', d: 180 },
+                { t: 'Type <span class="text-emerald-300 font-semibold">help</span> to list available directives.', d: 60 }
+            ];
+
+            let bootIndex = 0;
+
+            function runBoot() {
+                if (bootIndex >= bootSequenceData.length) {
+                    // Boot complete
+                    setTimeout(() => {
+                        inputEl.focus();
+                        startRandomSystemLogs();
+                    }, 380);
+                    return;
+                }
+
+                const item = bootSequenceData[bootIndex];
+                bootIndex++;
+
+                setTimeout(() => {
+                    addOutputLine(item.t);
+                    runBoot();
+                }, item.d);
+            }
+
+            runBoot();
+
+            // Input handling
+            inputEl.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    const val = this.value.trim();
+                    if (val.length > 0) {
+                        executeCommand(val);
+                        this.value = '';
+                    }
+                } 
+                else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (commandHistory.length > 0) {
+                        historyIndex = Math.max(0, historyIndex - 1);
+                        this.value = commandHistory[historyIndex] || '';
+                    }
+                } 
+                else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (historyIndex < commandHistory.length - 1) {
+                        historyIndex++;
+                        this.value = commandHistory[historyIndex] || '';
+                    } else {
+                        historyIndex = commandHistory.length;
+                        this.value = '';
+                    }
+                }
+                else if (e.key === 'Escape') {
+                    this.blur();
+                }
+            });
+
+            // Focus input when clicking output area
+            outputEl.addEventListener('click', () => {
+                inputEl.focus();
+            });
+
+            // Click anywhere on terminal focuses input
+            const termWindow = document.getElementById('terminal-window');
+            if (termWindow) {
+                termWindow.addEventListener('click', (e) => {
+                    if (e.target.id !== 'command-input') {
+                        inputEl.focus();
+                    }
+                });
+            }
+
+            // Initial subtle prompt hint
+            setTimeout(() => {
+                if (outputEl.children.length > 5 && inputEl) {
+                    // already booted
+                }
+            }, 2200);
+        }
+
+        // ==================== TIME & UI ====================
+        function updateSystemTime() {
+            const timeEl = document.getElementById('sys-time');
+            if (!timeEl) return;
+
+            function tick() {
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString('en-IN', { 
+                    hour: '2-digit', 
+                    minute: '2-digit', 
+                    second: '2-digit',
+                    hour12: false 
+                });
+                timeEl.textContent = `${timeStr} IST`;
+            }
+            
+            tick();
+            setInterval(tick, 1000);
+        }
+
+        function initKeyboardShortcuts() {
+            document.addEventListener('keydown', function(e) {
+                // Global focus on `/` or `?`
+                if (e.key === '/' && document.activeElement.tagName === 'BODY') {
+                    e.preventDefault();
+                    const input = document.getElementById('command-input');
+                    if (input) input.focus();
+                }
+                
+                if (e.metaKey && e.key === 'k') {
+                    e.preventDefault();
+                    const output = document.getElementById('terminal-output');
+                    if (output) output.innerHTML = '';
+                }
+            });
+        }
+
+        function initFlicker() {
+            const term = document.getElementById('terminal-window');
+            if (!term) return;
+
+            setInterval(() => {
+                if (Math.random() < 0.07) {
+                    term.style.transitionDuration = '40ms';
+                    term.style.filter = 'brightness(1.06) saturate(1.15)';
+                    
+                    setTimeout(() => {
+                        term.style.filter = 'none';
+                        term.style.transitionDuration = '0.2s';
+                    }, 70);
+                }
+            }, 4800);
+        }
+
+        // ==================== BOOTSTRAP ====================
+        function bootstrap() {
+            initTailwind();
+            
+            // Start Matrix
+            startMatrixRain();
+            
+            // Initialize terminal
+            initTerminal();
+            
+            // Time
+            updateSystemTime();
+            
+            // Keyboard + effects
+            initKeyboardShortcuts();
+            initFlicker();
+
+            // Easter egg hint in console (for devs)
+            console.log('%c[NEURAL] Futuristic terminal initialized. Try the "wake up neo" command.', 'color:#166534');
+            
+            // Optional: set a nice initial matrix level
+            setTimeout(() => {
+                const canvas = document.getElementById('matrix-canvas');
+                if (canvas) canvas.style.opacity = '0.17';
+            }, 1200);
+        }
+
+        // Launch everything
+        window.onload = bootstrap;
+    </script>
+</body>
+</html>
